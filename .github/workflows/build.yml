@@ -6,6 +6,9 @@
 name: build
 on: [pull_request, push]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -28,3 +31,17 @@ jobs:
         with:
           name: Artifacts
           path: build/libs/
+      - name: publish jar to the builds branch
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p /tmp/out
+          cp build/libs/*.jar /tmp/out/
+          rm -f /tmp/out/*-sources.jar /tmp/out/*-dev.jar
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git checkout --orphan builds
+          git rm -rf . -q
+          cp /tmp/out/*.jar .
+          git add *.jar
+          git commit -q -m "Build ${GITHUB_SHA}"
+          git push -f origin builds
