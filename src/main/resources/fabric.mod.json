@@ -1,0 +1,25 @@
+{
+	"schemaVersion": 1,
+	"id": "realisticfx",
+	"version": "${version}",
+	"name": "Realistic FX",
+	"description": "Atmosphere, weather and ambient particles: winter/New Year, autumn/Halloween, rain/thunderstorm, fireflies, dust, leaves, snow. Works together with Iris shaders (companion shaderpack: RealisticFX Shaders).",
+	"authors": ["You"],
+	"license": "CC0-1.0",
+	"icon": "assets/realisticfx/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"main": ["com.realisticfx.RealisticFx"],
+		"client": ["com.realisticfx.client.RealisticFxClient"]
+	},
+	"depends": {
+		"fabricloader": ">=0.16.0",
+		"minecraft": "~1.21.4",
+		"java": ">=21",
+		"fabric-api": "*"
+	},
+	"suggests": {
+		"iris": "*",
+		"sodium": "*"
+	}
+}
