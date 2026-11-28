@@ -14,11 +14,7 @@ public class MainMenuActivity extends Activity {
         setContentView(new MainMenuView(this, new MainMenuView.Listener() {
             @Override
             public void onSelectDurak() {
-                if (SessionStore.hasSession(MainMenuActivity.this)) {
-                    startActivity(new Intent(MainMenuActivity.this, DurakGameActivity.class));
-                } else {
-                    startActivity(new Intent(MainMenuActivity.this, DurakAuthActivity.class));
-                }
+                startActivity(new Intent(MainMenuActivity.this, DurakModeActivity.class));
             }
 
             @Override

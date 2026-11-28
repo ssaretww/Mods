@@ -48,5 +48,15 @@
             android:name=".DurakGameActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden|density|fontScale|smallestScreenSize|screenLayout|uiMode" />
+
+        <activity
+            android:name=".DurakModeActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|density|fontScale|smallestScreenSize|screenLayout|uiMode" />
+
+        <activity
+            android:name=".DurakBotActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|density|fontScale|smallestScreenSize|screenLayout|uiMode" />
     </application>
 </manifest>
