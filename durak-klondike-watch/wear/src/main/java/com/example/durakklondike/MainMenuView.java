@@ -45,68 +45,37 @@ public class MainMenuView extends View {
         W = w;
         H = h;
 
-        float durakTop = H * 0.24f;
-        float durakBot = H * 0.44f;
-        float inset1 = dpi.roundInsetX((durakTop + durakBot) * 0.5f, W, H);
-        btnDurak.set(inset1, durakTop, W - inset1, durakBot);
+        float durakTop = H * 0.20f, durakBot = H * 0.40f;
+        float i1 = dpi.roundInsetX((durakTop + durakBot) * 0.5f, W, H);
+        btnDurak.set(i1, durakTop, W - i1, durakBot);
 
-        float klonTop = H * 0.48f;
-        float klonBot = H * 0.68f;
-        float inset2 = dpi.roundInsetX((klonTop + klonBot) * 0.5f, W, H);
-        btnKlondike.set(inset2, klonTop, W - inset2, klonBot);
+        float klonTop = H * 0.44f, klonBot = H * 0.64f;
+        float i2 = dpi.roundInsetX((klonTop + klonBot) * 0.5f, W, H);
+        btnKlondike.set(i2, klonTop, W - i2, klonBot);
 
-        float exitTop = H * 0.74f;
-        float exitBot = H * 0.89f;
-        float inset3 = Math.max(W * 0.24f, dpi.roundInsetX((exitTop + exitBot) * 0.5f, W, H));
-        btnExit.set(inset3, exitTop, W - inset3, exitBot);
+        float exitTop = H * 0.72f, exitBot = H * 0.88f;
+        float i3 = Math.max(W * 0.24f, dpi.roundInsetX((exitTop + exitBot) * 0.5f, W, H) + W * 0.09f);
+        btnExit.set(i3, exitTop, W - i3, exitBot);
     }
 
     @Override
     protected void onDraw(Canvas cv) {
-        // Тёмно-изумрудный карточный фон
-        cv.drawColor(0xFF093824);
+        Ui.bg(cv, p, W, H);
 
-        // Заголовок в верхней части круга
         p.setStyle(Paint.Style.FILL);
-        p.setColor(0xFFE0F2F1);
+        p.setColor(0xFF8FD8B5);
+        p.setFakeBoldText(true);
         p.setTextAlign(Paint.Align.CENTER);
-        p.setTextSize(Math.min(W * 0.068f, dpi.sp(15f)));
-        cv.drawText("ВЫБОР ИГРЫ", W * 0.5f, H * 0.16f, p);
+        p.setTextSize(Math.min(W * 0.058f, dpi.sp(14f)));
+        cv.drawText("\u2660 \u2665  КАРТЫ  \u2666 \u2663", W * 0.5f, H * 0.15f, p);
+        p.setFakeBoldText(false);
 
-        // Пункт 1: Дурак
-        drawPillButton(cv, btnDurak, "1. Дурак",
-                pressedBtn == 0 ? 0xFF1565C0 : 0xFF1E88E5,
-                0xFFFFFFFF, Math.min(btnDurak.height() * 0.44f, dpi.sp(19f)));
-
-        // Пункт 2: Косынка
-        drawPillButton(cv, btnKlondike, "2. Косынка",
-                pressedBtn == 1 ? 0xFF2E7D32 : 0xFF388E3C,
-                0xFFFFFFFF, Math.min(btnKlondike.height() * 0.44f, dpi.sp(19f)));
-
-        // Кнопка Выход
-        drawPillButton(cv, btnExit, "Выход",
-                pressedBtn == 2 ? 0xFF8E0000 : 0xFFB71C1C,
-                0xFFFFFFFF, Math.min(btnExit.height() * 0.44f, dpi.sp(14f)));
-    }
-
-    private void drawPillButton(Canvas cv, RectF rect, String label, int bgColor, int textColor, float textSize) {
-        float r = rect.height() * 0.5f;
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(bgColor);
-        cv.drawRoundRect(rect, r, r, p);
-
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(Math.max(1.5f, dpi.dp(1.2f)));
-        p.setColor(0x55FFFFFF);
-        cv.drawRoundRect(rect, r, r, p);
-
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(textColor);
-        p.setTextAlign(Paint.Align.CENTER);
-        p.setTextSize(textSize);
-        Paint.FontMetrics fm = p.getFontMetrics();
-        float textY = rect.centerY() - (fm.ascent + fm.descent) * 0.5f;
-        cv.drawText(label, rect.centerX(), textY, p);
+        Ui.pill(cv, p, btnDurak, "Дурак", 0xFF2F8CFF, 0xFF1550B8, pressedBtn == 0,
+                Math.min(btnDurak.height() * 0.40f, dpi.sp(22f)));
+        Ui.pill(cv, p, btnKlondike, "Косынка", 0xFF34C46A, 0xFF17803F, pressedBtn == 1,
+                Math.min(btnKlondike.height() * 0.40f, dpi.sp(22f)));
+        Ui.pill(cv, p, btnExit, "Выход", 0xFFE0443E, 0xFF8E1B1B, pressedBtn == 2,
+                Math.min(btnExit.height() * 0.38f, dpi.sp(16f)));
     }
 
     @Override

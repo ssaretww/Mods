@@ -137,7 +137,7 @@ public class GameView extends View {
         float t = flyC.isEmpty() ? 1f : (now - flyT0) / (float) DUR;
         if (t >= 1f && !flyC.isEmpty()) { flyC.clear(); flyFrom.clear(); }
 
-        cv.drawColor(0xFF0B5D34);
+        Ui.bg(cv, p, W, H);
         if (stock.isEmpty()) drawSlot(cv, sx(0), topY, "↻"); else drawBack(cv, sx(0), topY);
         Card wt = topVisible(waste);
         if (wt == null) drawSlot(cv, sx(1), topY, null);
@@ -200,8 +200,12 @@ public class GameView extends View {
 
     void drawBack(Canvas cv, float x, float y) {
         r.set(x, y, x + cardW, y + cardH);
-        p.setStyle(Paint.Style.FILL); p.setColor(0xFF1E4FA3);
+        p.setStyle(Paint.Style.FILL);
+        p.setShader(new android.graphics.LinearGradient(x, y, x + cardW, y + cardH,
+                0xFF2D63C9, 0xFF183A85, android.graphics.Shader.TileMode.CLAMP));
+        p.setShadowLayer(cardW * 0.08f, 0, cardW * 0.03f, 0x66000000);
         cv.drawRoundRect(r, cardW * 0.1f, cardW * 0.1f, p);
+        p.clearShadowLayer(); p.setShader(null);
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(dpi.dp(1f), W * 0.004f));
         p.setColor(0xFFFFFFFF);
         cv.drawRoundRect(r, cardW * 0.1f, cardW * 0.1f, p);
@@ -209,14 +213,18 @@ public class GameView extends View {
 
     void drawFace(Canvas cv, float x, float y, Card c, boolean sel, boolean full) {
         r.set(x, y, x + cardW, y + cardH);
-        p.setStyle(Paint.Style.FILL); p.setColor(0xFFFFFFFF);
+        p.setStyle(Paint.Style.FILL);
+        p.setShader(new android.graphics.LinearGradient(0, y, 0, y + cardH,
+                0xFFFFFFFF, 0xFFE9EDF0, android.graphics.Shader.TileMode.CLAMP));
+        p.setShadowLayer(cardW * 0.08f, 0, cardW * 0.03f, 0x66000000);
         cv.drawRoundRect(r, cardW * 0.1f, cardW * 0.1f, p);
+        p.clearShadowLayer(); p.setShader(null);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(sel ? Math.max(dpi.dp(2f), W * 0.012f) : Math.max(dpi.dp(0.8f), W * 0.003f));
         p.setColor(sel ? 0xFFFFC107 : 0xFF444444);
         cv.drawRoundRect(r, cardW * 0.1f, cardW * 0.1f, p);
         p.setStyle(Paint.Style.FILL);
-        p.setColor(c.red() ? 0xFFC62828 : 0xFF212121);
+        p.setColor(c.red() ? 0xFFD32F2F : 0xFF17202A);
         p.setTextAlign(Paint.Align.LEFT);
         p.setTextSize(cardW * 0.37f);
         cv.drawText(RANKS[c.rank()] + SUITS[c.suit()], x + cardW * 0.07f, y + cardW * 0.37f, p);
@@ -229,7 +237,7 @@ public class GameView extends View {
 
     void drawMenuBtn(Canvas cv) {
         float cx = sx(2) + cardW / 2, cy = topY + cardH / 2, rad = Math.max(cardW * 0.48f, dpi.dp(11f));
-        p.setStyle(Paint.Style.FILL); p.setColor(0xFF263238);
+        p.setStyle(Paint.Style.FILL); p.setColor(0x40FFFFFF);
         cv.drawCircle(cx, cy, rad, p);
         p.setColor(0xFFFFFFFF);
         float lw = rad * 1.0f, lh = Math.max(dpi.dp(1.5f), rad * 0.14f);
@@ -245,7 +253,7 @@ public class GameView extends View {
         float cx = W / 2f, cy = topY * 0.5f, rad = undoR();
         boolean on = !undo.isEmpty();
         p.setStyle(Paint.Style.FILL);
-        p.setColor(on ? 0xFF263238 : 0x66263238);
+        p.setColor(on ? 0x40FFFFFF : 0x15FFFFFF);
         cv.drawCircle(cx, cy, rad, p);
         p.setColor(on ? 0xFFFFFFFF : 0x55FFFFFF);
         pa.reset();
@@ -267,15 +275,12 @@ public class GameView extends View {
     }
 
     void drawMenu(Canvas cv) {
-        cv.drawColor(0xDD000000);
+        cv.drawColor(0xCC000000);
+        int[][] cols = {{0xFF34C46A, 0xFF17803F}, {0xFF2F8CFF, 0xFF1550B8}, {0xFFE0443E, 0xFF8E1B1B}};
         for (int i = 0; i < 3; i++) {
             RectF b = btnRect(i);
-            p.setStyle(Paint.Style.FILL);
-            p.setColor(i == 2 ? 0xFFB71C1C : 0xFF37474F);
-            cv.drawRoundRect(b, b.height() / 2, b.height() / 2, p);
-            p.setColor(0xFFFFFFFF); p.setTextAlign(Paint.Align.CENTER);
-            p.setTextSize(Math.min(b.height() * 0.42f, dpi.sp(16f)));
-            cv.drawText(MENU[i], b.centerX(), b.centerY() + b.height() * 0.15f, p);
+            Ui.pill(cv, p, b, MENU[i], cols[i][0], cols[i][1], false,
+                    Math.min(b.height() * 0.42f, dpi.sp(16f)));
         }
     }
 
