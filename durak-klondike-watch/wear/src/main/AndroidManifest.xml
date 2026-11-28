@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-feature android:name="android.hardware.type.watch" />
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <application
+        android:allowBackup="false"
+        android:icon="@drawable/ic_launcher"
+        android:label="Дурак и Косынка"
+        android:theme="@style/AppTheme"
+        android:usesCleartextTraffic="true">
+
+        <meta-data
+            android:name="com.google.android.wearable.standalone"
+            android:value="true" />
+
+        <activity
+            android:name=".MainMenuActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden|density|fontScale|smallestScreenSize|screenLayout|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".KlondikeActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|density|fontScale|smallestScreenSize|screenLayout|uiMode" />
+
+        <activity
+            android:name=".DurakAuthActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|density|fontScale|smallestScreenSize|screenLayout|uiMode" />
+
+        <activity
+            android:name=".WatchWebAuthActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|density|fontScale|smallestScreenSize|screenLayout|uiMode" />
+
+        <activity
+            android:name=".DurakGameActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|density|fontScale|smallestScreenSize|screenLayout|uiMode" />
+    </application>
+</manifest>

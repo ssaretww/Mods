@@ -1,0 +1,59 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.example.durakklondike'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.example.durakklondike"
+        minSdk 30
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+
+    signingConfigs {
+        release {
+            def ksPath = System.getenv("KEYSTORE_FILE")
+            if (ksPath != null && file(ksPath).exists()) {
+                storeFile file(ksPath)
+                storePassword System.getenv("KEYSTORE_PASS") ?: "android123"
+                keyAlias System.getenv("KEY_ALIAS") ?: "durakwatch"
+                keyPassword System.getenv("KEY_PASS") ?: "android123"
+            } else {
+                initWith signingConfigs.debug
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+        debug {
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    implementation 'androidx.annotation:annotation:1.8.2'
+    implementation 'androidx.core:core:1.13.1'
+    implementation 'androidx.wear:wear-remote-interactions:1.0.0'
+    implementation 'com.google.android.gms:play-services-wearable:18.2.0'
+    implementation 'com.google.guava:listenablefuture:1.0'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+}
