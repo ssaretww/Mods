@@ -59,5 +59,10 @@
             android:name=".DurakBotActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden|density|fontScale|smallestScreenSize|screenLayout|uiMode" />
+
+        <activity
+            android:name=".DurakSitesActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|density|fontScale|smallestScreenSize|screenLayout|uiMode" />
     </application>
 </manifest>

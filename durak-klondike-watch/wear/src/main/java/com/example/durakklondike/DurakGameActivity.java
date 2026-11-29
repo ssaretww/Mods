@@ -48,7 +48,8 @@ public class DurakGameActivity extends Activity {
 
         final String url = AppConfig.getSiteUrl(this);
         try {
-            SessionStore.applyCookiesToWebView(url, SessionStore.getCookies(this));
+            if (sameHost(url, SessionStore.getSavedUrl(this)))
+                SessionStore.applyCookiesToWebView(url, SessionStore.getCookies(this));
             webView = new WebView(this);
         } catch (Throwable t) {
             android.widget.TextView tv = new android.widget.TextView(this);
@@ -91,9 +92,13 @@ public class DurakGameActivity extends Activity {
         panel.setVisibility(View.GONE);
         panel.addView(menuButton("Продолжить", v -> panel.setVisibility(View.GONE)), btnLp(dpi));
         panel.addView(menuButton("В меню", v -> finish()), btnLp(dpi));
-        panel.addView(menuButton("Выход", v -> {
+        panel.addView(menuButton("Выйти из аккаунта", v -> {
             SessionStore.clear(DurakGameActivity.this);
-            startActivity(new Intent(DurakGameActivity.this, DurakAuthActivity.class));
+            try {
+                CookieManager.getInstance().removeAllCookies(null);
+                android.webkit.WebStorage.getInstance().deleteAllData();
+                CookieManager.getInstance().flush();
+            } catch (Throwable ignored) { }
             finish();
         }), btnLp(dpi));
         menuPanel = panel;
@@ -128,8 +133,16 @@ public class DurakGameActivity extends Activity {
     }
 
     /** @return true, если в localStorage что-то записано и нужна перезагрузка */
+    private static boolean sameHost(String a, String b) {
+        try {
+            String ha = android.net.Uri.parse(a).getHost(), hb = android.net.Uri.parse(b).getHost();
+            return ha != null && ha.equals(hb);
+        } catch (Throwable t) { return false; }
+    }
+
     private boolean injectLocalStorage(WebView view) {
         try {
+            if (!sameHost(AppConfig.getSiteUrl(this), SessionStore.getSavedUrl(this))) return false;
             String ls = SessionStore.getLocalStorageJson(this);
             String token = SessionStore.getToken(this);
             boolean any = false;
