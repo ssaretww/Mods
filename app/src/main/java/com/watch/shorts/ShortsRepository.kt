@@ -472,96 +472,131 @@ class ShortsRepository(
         streamCache.remove(id)
     }
 
-    suspend fun resolveDirectStream(videoUrl: String): ResolvedStream? = withContext(Dispatchers.IO) {
-        val videoId = videoUrl.substringAfter("v=").substringBefore("&")
-        streamCache[videoId]?.let { return@withContext it }
+    @Volatile
+    private var directFailStreak = 0
 
-        val vd = ensureVisitorData()
-        val playerErrors = mutableListOf<String>()
+    @Volatile
+    private var directSkipCounter = 0
 
-        val iosUserAgent =
-            "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
-        fetchInnerTubePlayerStream(
-            videoId = videoId,
-            clientName = "IOS",
-            errors = playerErrors,
-            clientVersion = "21.26.4",
-            clientIdHeader = "5",
-            userAgent = iosUserAgent,
-            visitorDataToken = vd,
-            bearerToken = null,
-            extraClientFields = mapOf(
+    /** После нескольких неудач подряд прямой поток пробуем редко: сразу играет встроенный плеер. */
+    fun shouldTryDirect(): Boolean {
+        if (directFailStreak < 2) return true
+        directSkipCounter++
+        return directSkipCounter % 6 == 0
+    }
+
+    fun shouldPrefetchDirect(): Boolean = directFailStreak < 2
+
+    fun noteDirectFailure() {
+        directFailStreak++
+    }
+
+    private class ClientSpec(
+        val clientName: String,
+        val version: String,
+        val idHeader: String,
+        val userAgent: String,
+        val embedded: Boolean,
+        val extra: Map<String, Any>
+    )
+
+    private val clientSpecs = listOf(
+        ClientSpec(
+            "IOS", "21.26.4", "5",
+            "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+            false,
+            mapOf(
                 "deviceMake" to "Apple",
                 "deviceModel" to "iPhone16,2",
                 "osName" to "iPhone",
                 "osVersion" to "18.3.2.22D82"
             )
-        )?.let { resolved ->
-            streamCache[videoId] = resolved
-            return@withContext resolved
-        }
-
-        val vrUserAgent =
-            "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
-        fetchInnerTubePlayerStream(
-            videoId = videoId,
-            clientName = "ANDROID_VR",
-            errors = playerErrors,
-            clientVersion = "1.61.48",
-            clientIdHeader = "28",
-            userAgent = vrUserAgent,
-            visitorDataToken = vd,
-            bearerToken = null,
-            extraClientFields = mapOf(
+        ),
+        ClientSpec(
+            "ANDROID_VR", "1.61.48", "28",
+            "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+            false,
+            mapOf(
                 "deviceMake" to "Oculus",
                 "deviceModel" to "Quest 3",
                 "osName" to "Android",
                 "osVersion" to "12L",
                 "androidSdkVersion" to 32
             )
-        )?.let { resolved ->
+        ),
+        ClientSpec(
+            "TVHTML5_SIMPLY_EMBEDDED_PLAYER", "2.0", "85",
+            "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version",
+            true,
+            mapOf("clientScreen" to "EMBED")
+        )
+    )
+
+    suspend fun resolveDirectStream(videoUrl: String): ResolvedStream? = withContext(Dispatchers.IO) {
+        val videoId = videoUrl.substringAfter("v=").substringBefore("&")
+        streamCache[videoId]?.let { return@withContext it }
+
+        val resolved = resolveDirectStreamInternal(videoId, videoUrl)
+        if (resolved != null) {
             streamCache[videoId] = resolved
-            return@withContext resolved
+            directFailStreak = 0
+        } else {
+            directFailStreak++
+        }
+        resolved
+    }
+
+    private fun resolveDirectStreamInternal(videoId: String, videoUrl: String): ResolvedStream? {
+        val t0 = System.currentTimeMillis()
+        val errors = mutableListOf<String>()
+
+        resolveViaNewPipe(videoUrl, errors)?.let { return it }
+
+        val vd = ensureVisitorData()
+        for (spec in clientSpecs) {
+            if (System.currentTimeMillis() - t0 > 20_000) {
+                errors.add("таймаут")
+                break
+            }
+            fetchInnerTubePlayerStream(
+                errors = errors,
+                videoId = videoId,
+                clientName = spec.clientName,
+                clientVersion = spec.version,
+                clientIdHeader = spec.idHeader,
+                userAgent = spec.userAgent,
+                visitorDataToken = vd,
+                bearerToken = null,
+                isEmbedded = spec.embedded,
+                extraClientFields = spec.extra
+            )?.let { return it }
         }
 
-        val tvUserAgent = "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version"
-        fetchInnerTubePlayerStream(
-            videoId = videoId,
-            clientName = "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
-            errors = playerErrors,
-            clientVersion = "2.0",
-            clientIdHeader = "85",
-            userAgent = tvUserAgent,
-            visitorDataToken = vd,
-            bearerToken = null,
-            isEmbedded = true,
-            extraClientFields = mapOf("clientScreen" to "EMBED")
-        )?.let { resolved ->
-            streamCache[videoId] = resolved
-            return@withContext resolved
-        }
+        lastError = errors.joinToString(", ").ifEmpty { "поток не найден" }
+        return null
+    }
 
-        val fallback = runCatching {
+    private fun resolveViaNewPipe(videoUrl: String, errors: MutableList<String>): ResolvedStream? {
+        return try {
             val info = StreamInfo.getInfo(ServiceList.YouTube, videoUrl)
-            val stream = info.videoStreams
-                .filter { it.format?.suffix == "mp4" }
-                .sortedBy { it.height }
-                .firstOrNull { it.height >= 240 }
-                ?: info.videoStreams.firstOrNull()
-
-            stream?.content?.let { directUrl ->
-                ResolvedStream(directUrl, OkHttpDownloader.WEB_USER_AGENT, isHls = false, bearerToken = null).also {
-                    streamCache[videoId] = it
+            val muxed = info.videoStreams.filter {
+                !it.isVideoOnly && it.content.isNotEmpty() && it.format?.suffix == "mp4"
+            }
+            val pick = muxed.filter { it.height >= 240 }.minByOrNull { it.height }
+                ?: muxed.minByOrNull { it.height }
+            val hls = info.hlsUrl
+            when {
+                pick != null -> ResolvedStream(pick.content, OkHttpDownloader.WEB_USER_AGENT)
+                !hls.isNullOrEmpty() -> ResolvedStream(hls, OkHttpDownloader.WEB_USER_AGENT, isHls = true)
+                else -> {
+                    errors.add("NP нет потоков")
+                    null
                 }
             }
-        }.onFailure {
-            playerErrors.add("NP ${it.javaClass.simpleName}")
-        }.getOrNull()
-
-        if (fallback == null) {
-            lastError = playerErrors.joinToString(", ").ifEmpty { "поток не найден" }
+        } catch (e: Throwable) {
+            errors.add("NP ${e.javaClass.simpleName}")
+            null
         }
-        fallback
     }
 
     private fun fetchInnerTubePlayerStream(

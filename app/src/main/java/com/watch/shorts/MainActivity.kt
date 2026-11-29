@@ -97,6 +97,9 @@ fun ShortsFeedScreen() {
     var reloadTrigger by remember { mutableIntStateOf(0) }
     var videoRetryTrigger by remember { mutableIntStateOf(0) }
     var isPaginating by remember { mutableStateOf(false) }
+    var embedVideoId by remember { mutableStateOf<String?>(null) }
+    var embedPlaying by remember { mutableStateOf(false) }
+    val embedController = remember { EmbedController() }
 
     val screenWidthDp = config.screenWidthDp
     val horizontalSafePadding = (screenWidthDp * 0.17f).dp
@@ -150,6 +153,7 @@ fun ShortsFeedScreen() {
                 Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
                     leftApp = true
                     exoPlayer.pause()
+                    embedController.pause()
                     isPaused = true
                 }
                 Lifecycle.Event.ON_RESUME -> {
@@ -158,6 +162,7 @@ fun ShortsFeedScreen() {
                         if (!showAuthSheet) {
                             exoPlayer.stop()
                             currentStream = null
+                            embedVideoId = null
                             shorts.clear()
                             isLoading = true
                             statusText = "Обновление ленты..."
@@ -178,12 +183,19 @@ fun ShortsFeedScreen() {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 val idx = pagerState.currentPage
+                currentStream = null
                 if (idx in shorts.indices) {
                     repository.invalidateStream(shorts[idx].url)
+                    repository.noteDirectFailure()
+                    // прямой поток не заиграл — включаем официальный встроенный плеер
+                    embedPlaying = false
+                    streamFailed = false
+                    streamDiagText = ""
+                    embedVideoId = shorts[idx].id
+                } else {
+                    streamFailed = true
+                    streamDiagText = "Ошибка видео (${error.errorCodeName})\nСвайпни вниз"
                 }
-                currentStream = null
-                streamFailed = true
-                streamDiagText = "Ошибка видео (${error.errorCodeName})\nСвайпни вниз"
             }
         }
         exoPlayer.addListener(listener)
@@ -218,10 +230,16 @@ fun ShortsFeedScreen() {
         isPaused = false
         streamFailed = false
         currentStream = null
+        embedVideoId = null
+        embedPlaying = false
         streamDiagText = "Получение потока..."
         exoPlayer.stop()
 
-        val resolved = repository.resolveDirectStream(shorts[index].url)
+        val resolved = if (repository.shouldTryDirect()) {
+            repository.resolveDirectStream(shorts[index].url)
+        } else {
+            null
+        }
         if (resolved != null && pagerState.currentPage == index) {
             streamDiagText = ""
             httpDataSourceFactory.setUserAgent(resolved.userAgent)
@@ -236,20 +254,13 @@ fun ShortsFeedScreen() {
             exoPlayer.prepare()
             exoPlayer.playWhenReady = true
         } else if (pagerState.currentPage == index) {
-            val err = repository.lastError.ifEmpty { "поток не найден" }
-            streamFailed = true
-            streamDiagText = "$err\nСвайпни вниз"
-            if (index + 1 < shorts.size) {
-                scope.launch {
-                    delay(900)
-                    if (pagerState.currentPage == index) {
-                        pagerState.animateScrollToPage(index + 1)
-                    }
-                }
-            }
+            // прямой поток недоступен — официальный встроенный плеер YouTube
+            streamDiagText = ""
+            embedPlaying = false
+            embedVideoId = shorts[index].id
         }
 
-        if (index + 1 < shorts.size) {
+        if (index + 1 < shorts.size && repository.shouldPrefetchDirect()) {
             launch { repository.resolveDirectStream(shorts[index + 1].url) }
         }
 
@@ -324,6 +335,14 @@ fun ShortsFeedScreen() {
                                 onTap = {
                                     if (streamFailed) {
                                         videoRetryTrigger++
+                                    } else if (embedVideoId != null) {
+                                        if (isPaused) {
+                                            embedController.play()
+                                            isPaused = false
+                                        } else {
+                                            embedController.pause()
+                                            isPaused = true
+                                        }
                                     } else if (exoPlayer.isPlaying) {
                                         exoPlayer.pause()
                                         isPaused = true
@@ -358,6 +377,53 @@ fun ShortsFeedScreen() {
                             },
                             modifier = Modifier.fillMaxSize()
                         )
+                    } else if (isCurrent && embedVideoId == shorts[page].id) {
+                        val embedId = shorts[page].id
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            EmbedPlayer(
+                                videoId = embedId,
+                                controller = embedController,
+                                onPlaying = { embedPlaying = true },
+                                onError = { code ->
+                                    scope.launch {
+                                        if (embedVideoId == embedId) {
+                                            val idx = pagerState.currentPage
+                                            embedVideoId = null
+                                            streamFailed = true
+                                            streamDiagText = "Видео недоступно ($code)\nСвайпни вниз"
+                                            if (idx + 1 < shorts.size) {
+                                                delay(900)
+                                                if (pagerState.currentPage == idx) {
+                                                    pagerState.animateScrollToPage(idx + 1)
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            if (!embedPlaying) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .size(26.dp),
+                                    indicatorColor = Color.White.copy(alpha = 0.75f),
+                                    strokeWidth = 2.dp
+                                )
+                            }
+                            // прозрачный слой: WebView не перехватывает свайпы и тапы
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .pointerInput(Unit) {
+                                        awaitPointerEventScope {
+                                            while (true) {
+                                                awaitPointerEvent()
+                                            }
+                                        }
+                                    }
+                            )
+                        }
                     } else {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -394,7 +460,7 @@ fun ShortsFeedScreen() {
                                                 onClick = {
                                                     exoPlayer.pause()
                                                     isPaused = true
-                                                    showAuthSheet = true
+                                                    embedController.pause(); showAuthSheet = true
                                                 },
                                                 colors = ButtonDefaults.primaryButtonColors(
                                                     backgroundColor = Color(0xFFDA2222)
@@ -459,7 +525,7 @@ fun ShortsFeedScreen() {
                     .clickable {
                         exoPlayer.pause()
                         isPaused = true
-                        showAuthSheet = true
+                        embedController.pause(); showAuthSheet = true
                     }
                     .padding(horizontal = 12.dp, vertical = 4.dp),
                 contentAlignment = Alignment.Center
@@ -693,7 +759,7 @@ private fun PhoneSignInOverlay(
             "missing_config" -> {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = "Укажи OAuth Client ID",
+                        text = "Вход не нужен",
                         color = Color.White,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -701,7 +767,7 @@ private fun PhoneSignInOverlay(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Создай TV Client ID в Google Cloud и передай через ADB или в коде",
+                        text = "Вход не настроен. Шортсы работают и без входа - просто закрой это окно",
                         color = Color.LightGray,
                         fontSize = 9.sp,
                         textAlign = TextAlign.Center,
