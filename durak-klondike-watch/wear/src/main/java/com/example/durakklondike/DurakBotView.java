@@ -140,14 +140,14 @@ public class DurakBotView extends View {
             if (eng.table.isEmpty()) status = "Ваш ход";
             else if (eng.taking) status = "Бот берёт — подкиньте";
             else status = "Подкиньте или «Бито»";
-        } else status = "Отбивайтесь";
+        } else status = eng.canTransferAny() ? "Отбейте или переведите" : "Отбивайтесь";
     }
 
     private String actionLabel() {
         if (eng.over || eng.actor() != DurakEngine.HUMAN) return null;
         if (eng.attacker == DurakEngine.HUMAN) {
             if (eng.table.isEmpty()) return null;
-            return eng.taking ? "Готово" : "Бито";
+            return eng.taking ? "Пас" : "Бито";
         }
         return "Взять";
     }
@@ -338,9 +338,8 @@ public class DurakBotView extends View {
         float rad = w * 0.1f;
         p.setStyle(Paint.Style.FILL);
         p.setShader(new LinearGradient(0, y, 0, y + h, 0xFFFFFFFF, 0xFFE9EDF0, Shader.TileMode.CLAMP));
-        p.setShadowLayer(w * 0.08f, 0, w * 0.03f, 0x66000000);
         cv.drawRoundRect(r, rad, rad, p);
-        p.clearShadowLayer(); p.setShader(null);
+        p.setShader(null);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(glow ? Math.max(dpi.dp(2f), W * 0.01f) : Math.max(dpi.dp(0.8f), W * 0.003f));
         p.setColor(glow ? 0xFFFFC107 : (c.suit == eng.trump ? 0xFFE0A800 : 0xFF444444));
@@ -378,16 +377,25 @@ public class DurakBotView extends View {
             if (ok) startFly(c, fromX, fromY);
         } else {
             int idx = -1;
+            boolean onPair = false;
             if (dropY >= 0) {
                 for (int i = 0; i < eng.table.size(); i++) {
                     float[] pos = pairPos(i);
                     if (dropX >= pos[0] - tcw * 0.2f && dropX <= pos[0] + tcw * 1.4f
-                            && dropY >= pos[1] - tch * 0.1f && dropY <= pos[1] + tch * 1.3f
-                            && eng.table.get(i).def == null && eng.beats(eng.table.get(i).atk, c)) { idx = i; break; }
+                            && dropY >= pos[1] - tch * 0.1f && dropY <= pos[1] + tch * 1.3f) {
+                        onPair = true;
+                        if (eng.table.get(i).def == null && eng.beats(eng.table.get(i).atk, c)) { idx = i; break; }
+                    }
                 }
             }
-            if (idx < 0) idx = eng.firstBeatable(c);
-            ok = idx >= 0 && eng.defend(idx, c);
+            // перетащили на пустое место стола — перевод (если можно)
+            if (dropY >= 0 && !onPair && eng.canTransfer(c)) {
+                ok = eng.transfer(c);
+            } else {
+                if (idx < 0) idx = eng.firstBeatable(c);
+                if (idx >= 0) ok = eng.defend(idx, c);
+                else ok = eng.transfer(c); // побить нечем — пробуем перевести
+            }
             if (ok) startFly(c, fromX, fromY);
         }
         if (!ok) { status = "Так нельзя"; invalidate(); handler.postDelayed(new Runnable() {

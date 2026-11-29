@@ -73,11 +73,6 @@ public class PhoneAuthActivity extends Activity {
         ws.setDatabaseEnabled(true);
         ws.setUseWideViewPort(true);
         ws.setLoadWithOverviewMode(true);
-        String ua = ws.getUserAgentString();
-        if (ua != null) {
-            ws.setUserAgentString(ua.replace("; wv", "").replace("Version/4.0 ", ""));
-        }
-
         CookieManager cm = CookieManager.getInstance();
         cm.setAcceptCookie(true);
         cm.setAcceptThirdPartyCookies(webView, true);

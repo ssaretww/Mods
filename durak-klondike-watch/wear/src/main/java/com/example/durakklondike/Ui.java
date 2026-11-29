@@ -32,11 +32,15 @@ final class Ui {
         float rad = r.height() / 2f;
         float top = r.top + off, bot = r.bottom + off;
 
+        // тень рисуется отдельной сплошной заливкой (тень + шейдер на одной краске даёт артефакты на ряде GPU)
         p.setStyle(Paint.Style.FILL);
-        p.setShader(new LinearGradient(0, top, 0, bot, pressed ? c2 : c1, c2, Shader.TileMode.CLAMP));
+        p.setShader(null);
+        p.setColor(c2);
         p.setShadowLayer(pressed ? 4f : r.height() * 0.15f, 0, pressed ? 1f : r.height() * 0.06f, 0x99000000);
         cv.drawRoundRect(r.left, top, r.right, bot, rad, rad, p);
         p.clearShadowLayer();
+        p.setShader(new LinearGradient(0, top, 0, bot, pressed ? c2 : c1, c2, Shader.TileMode.CLAMP));
+        cv.drawRoundRect(r.left, top, r.right, bot, rad, rad, p);
         p.setShader(null);
 
         p.setStyle(Paint.Style.STROKE);

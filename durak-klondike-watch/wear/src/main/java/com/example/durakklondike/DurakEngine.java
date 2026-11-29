@@ -135,6 +135,30 @@ public final class DurakEngine {
         return -1;
     }
 
+    /** Перевод: защитник кладёт карту того же ранга, пока ни одна карта не отбита. */
+    public boolean canTransfer(Card c) {
+        if (over || taking || table.isEmpty() || actor() != defender()) return false;
+        if (unbeaten() != table.size() || table.size() >= 6) return false;
+        if (!hands.get(defender()).contains(c)) return false;
+        for (Pair p : table) if (p.atk.rank != c.rank) return false;
+        return hands.get(attacker).size() >= table.size() + 1;
+    }
+
+    public boolean canTransferAny() {
+        for (Card c : hands.get(defender())) if (canTransfer(c)) return true;
+        return false;
+    }
+
+    public boolean transfer(Card c) {
+        if (!canTransfer(c)) return false;
+        int d = defender();
+        hands.get(d).remove(c);
+        table.add(new Pair(c));
+        attacker = d;
+        lastEvent = d == HUMAN ? "Вы перевели" : "Бот перевёл";
+        return true;
+    }
+
     public boolean take() {
         if (over || taking || table.isEmpty() || actor() != defender()) return false;
         taking = true;
@@ -181,9 +205,9 @@ public final class DurakEngine {
         if (over) lastEvent = winner == -1 ? "Ничья" : (winner == HUMAN ? "Вы победили!" : "Вы — дурак");
     }
 
-    /** Если атакующему нечего подкинуть при полностью отбитом столе — завершаем раунд автоматически. */
+    /** Только для бота-атакующего: если нечего подкинуть — завершаем раунд. Человек нажимает «Бито»/«Пас» сам. */
     public boolean autoFinish() {
-        if (over || table.isEmpty() || actor() != attacker) return false;
+        if (over || table.isEmpty() || actor() != attacker || attacker == HUMAN) return false;
         if (!taking && unbeaten() > 0) return false;
         if (canAttackAny()) return false;
         return done();
@@ -257,6 +281,16 @@ public final class DurakEngine {
         Pair p = table.get(idx);
         List<Card> opts = new ArrayList<>();
         for (Card c : hand) if (beats(p.atk, c)) opts.add(c);
+        if (difficulty > 0) {
+            List<Card> tr = new ArrayList<>();
+            for (Card c : hand) if (c.suit != trump && canTransfer(c)) tr.add(c);
+            if (!tr.isEmpty()) {
+                boolean cheapBeat = false;
+                for (Card c : opts) if (c.suit != trump) cheapBeat = true;
+                boolean doIt = difficulty == 1 ? rnd.nextInt(100) < 50 : (!cheapBeat || rnd.nextInt(100) < 60);
+                if (doIt) { transfer(lowest(tr)); return true; }
+            }
+        }
         boolean takeIt = opts.isEmpty();
         Card pick = null;
         if (!takeIt) {

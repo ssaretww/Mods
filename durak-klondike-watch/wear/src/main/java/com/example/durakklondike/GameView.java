@@ -203,9 +203,8 @@ public class GameView extends View {
         p.setStyle(Paint.Style.FILL);
         p.setShader(new android.graphics.LinearGradient(x, y, x + cardW, y + cardH,
                 0xFF2D63C9, 0xFF183A85, android.graphics.Shader.TileMode.CLAMP));
-        p.setShadowLayer(cardW * 0.08f, 0, cardW * 0.03f, 0x66000000);
         cv.drawRoundRect(r, cardW * 0.1f, cardW * 0.1f, p);
-        p.clearShadowLayer(); p.setShader(null);
+        p.setShader(null);
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(dpi.dp(1f), W * 0.004f));
         p.setColor(0xFFFFFFFF);
         cv.drawRoundRect(r, cardW * 0.1f, cardW * 0.1f, p);
@@ -216,9 +215,8 @@ public class GameView extends View {
         p.setStyle(Paint.Style.FILL);
         p.setShader(new android.graphics.LinearGradient(0, y, 0, y + cardH,
                 0xFFFFFFFF, 0xFFE9EDF0, android.graphics.Shader.TileMode.CLAMP));
-        p.setShadowLayer(cardW * 0.08f, 0, cardW * 0.03f, 0x66000000);
         cv.drawRoundRect(r, cardW * 0.1f, cardW * 0.1f, p);
-        p.clearShadowLayer(); p.setShader(null);
+        p.setShader(null);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(sel ? Math.max(dpi.dp(2f), W * 0.012f) : Math.max(dpi.dp(0.8f), W * 0.003f));
         p.setColor(sel ? 0xFFFFC107 : 0xFF444444);
