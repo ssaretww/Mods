@@ -83,7 +83,7 @@ fun ShortsFeedScreen() {
     val repository = remember { ShortsRepository(context, authManager) }
     val shorts = remember { mutableStateListOf<ShortItem>() }
 
-    var isSignedIn by remember { mutableStateOf(authManager.isSignedIn()) }
+    var isSignedIn by remember { mutableStateOf(GoogleAccount.isSignedIn()) }
     var accountLabel by remember { mutableStateOf(authManager.getAccountLabel()) }
     var showAuthSheet by remember { mutableStateOf(false) }
 
@@ -97,6 +97,7 @@ fun ShortsFeedScreen() {
     var reloadTrigger by remember { mutableIntStateOf(0) }
     var videoRetryTrigger by remember { mutableIntStateOf(0) }
     var isPaginating by remember { mutableStateOf(false) }
+    var showChrome by remember { mutableStateOf(true) }
     var embedVideoId by remember { mutableStateOf<String?>(null) }
     var embedPlaying by remember { mutableStateOf(false) }
     val embedController = remember { EmbedController() }
@@ -202,6 +203,14 @@ fun ShortsFeedScreen() {
         onDispose {
             exoPlayer.removeListener(listener)
             exoPlayer.release()
+        }
+    }
+
+    LaunchedEffect(pagerState.currentPage, isPaused) {
+        showChrome = true
+        if (!isPaused) {
+            delay(2500)
+            showChrome = false
         }
     }
 
@@ -353,6 +362,7 @@ fun ShortsFeedScreen() {
                                 },
                                 onDoubleTap = {
                                     zoomCrop = !zoomCrop
+                                    embedController.setZoom(if (zoomCrop) 1.3f else 1.0f)
                                 }
                             )
                         },
@@ -383,7 +393,10 @@ fun ShortsFeedScreen() {
                             EmbedPlayer(
                                 videoId = embedId,
                                 controller = embedController,
-                                onPlaying = { embedPlaying = true },
+                                onPlaying = {
+                                    embedPlaying = true
+                                    embedController.setZoom(if (zoomCrop) 1.3f else 1.0f)
+                                },
                                 onError = { code ->
                                     scope.launch {
                                         if (embedVideoId == embedId) {
@@ -476,6 +489,7 @@ fun ShortsFeedScreen() {
                         }
                     }
 
+                    if (isCurrent && (showChrome || isPaused)) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -502,6 +516,7 @@ fun ShortsFeedScreen() {
                             textAlign = TextAlign.Center
                         )
                     }
+                    }
 
                     if (isCurrent && isPaused && !streamFailed && !showAuthSheet) {
                         Text(
@@ -514,7 +529,7 @@ fun ShortsFeedScreen() {
             }
         }
 
-        if (!showAuthSheet) {
+        if (!showAuthSheet && (showChrome || isPaused)) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -541,14 +556,10 @@ fun ShortsFeedScreen() {
         }
 
         if (showAuthSheet) {
-            PhoneSignInOverlay(
-                authManager = authManager,
+            GoogleSignInOverlay(
                 isSignedIn = isSignedIn,
-                accountLabel = accountLabel,
-                horizontalSafePadding = horizontalSafePadding,
-                onSignedIn = { newLabel ->
+                onSignedIn = {
                     isSignedIn = true
-                    accountLabel = newLabel
                     showAuthSheet = false
                     repository.clearStreamCache()
                     shorts.clear()
@@ -556,9 +567,8 @@ fun ShortsFeedScreen() {
                     reloadTrigger++
                 },
                 onSignedOut = {
-                    authManager.signOut()
+                    GoogleAccount.signOut()
                     isSignedIn = false
-                    accountLabel = "Аккаунт"
                     showAuthSheet = false
                     repository.clearStreamCache()
                     shorts.clear()
@@ -569,260 +579,6 @@ fun ShortsFeedScreen() {
                     showAuthSheet = false
                 }
             )
-        }
-    }
-}
-
-@Composable
-private fun PhoneSignInOverlay(
-    authManager: AuthManager,
-    isSignedIn: Boolean,
-    accountLabel: String,
-    horizontalSafePadding: androidx.compose.ui.unit.Dp,
-    onSignedIn: (String) -> Unit,
-    onSignedOut: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val scope = rememberCoroutineScope()
-    var stepState by remember { mutableStateOf<String>("init") }
-    var codeInfo by remember { mutableStateOf<DeviceCodeInfo?>(null) }
-    var errorMsg by remember { mutableStateOf("") }
-    var phoneOpened by remember { mutableStateOf(false) }
-    var pollJob by remember { mutableStateOf<Job?>(null) }
-
-    fun beginAuthFlow() {
-        pollJob?.cancel()
-        stepState = "loading"
-        errorMsg = ""
-        pollJob = scope.launch {
-            when (val res = authManager.startDeviceAuth()) {
-                is DeviceAuthStartResult.CodeReady -> {
-                    codeInfo = res.info
-                    stepState = "code"
-                    phoneOpened = authManager.openUrlOnPhone(res.info.verificationUrl)
-                    val tokenRes = authManager.pollForToken(res.info)
-                    tokenRes.onSuccess { label ->
-                        onSignedIn(label)
-                    }.onFailure { err ->
-                        stepState = "error"
-                        errorMsg = err.message ?: "Ошибка входа"
-                    }
-                }
-                is DeviceAuthStartResult.MissingClientConfig -> {
-                    stepState = "missing_config"
-                }
-                is DeviceAuthStartResult.Error -> {
-                    stepState = "error"
-                    errorMsg = res.message
-                }
-            }
-        }
-    }
-
-    LaunchedEffect(isSignedIn) {
-        if (!isSignedIn) {
-            beginAuthFlow()
-        } else {
-            stepState = "signed_in"
-        }
-    }
-
-    DisposableEffect(Unit) {
-        onDispose { pollJob?.cancel() }
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xF50B0C0E))
-            .padding(horizontal = horizontalSafePadding),
-        contentAlignment = Alignment.Center
-    ) {
-        when (stepState) {
-            "signed_in" -> {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = accountLabel,
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Вход выполнен через телефон",
-                        color = Color.Gray,
-                        fontSize = 10.sp,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Button(
-                        onClick = onSignedOut,
-                        colors = ButtonDefaults.primaryButtonColors(backgroundColor = Color(0xFFDA2222)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(32.dp)
-                    ) {
-                        Text(text = "Выйти из аккаунта", fontSize = 10.sp)
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Button(
-                        onClick = onDismiss,
-                        colors = ButtonDefaults.secondaryButtonColors(),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(30.dp)
-                    ) {
-                        Text(text = "Закрыть", fontSize = 10.sp)
-                    }
-                }
-            }
-
-            "loading", "init" -> {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(28.dp),
-                        indicatorColor = Color.White,
-                        strokeWidth = 2.dp
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Запрос кода входа...",
-                        color = Color.LightGray,
-                        fontSize = 11.sp,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-
-            "code" -> {
-                val info = codeInfo
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = if (phoneOpened) "Введи код на телефоне:" else "Открой на телефоне:",
-                        color = Color.LightGray,
-                        fontSize = 10.sp,
-                        textAlign = TextAlign.Center
-                    )
-                    if (!phoneOpened) {
-                        Text(
-                            text = "google.com/device",
-                            color = Color.White,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF1C1E24))
-                            .border(1.dp, Color(0xFFDA2222), RoundedCornerShape(10.dp))
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            text = info?.userCode ?: "",
-                            color = Color.White,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
-                            letterSpacing = 1.sp
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Button(
-                        onClick = {
-                            info?.verificationUrl?.let { url ->
-                                phoneOpened = authManager.openUrlOnPhone(url)
-                            }
-                        },
-                        colors = ButtonDefaults.secondaryButtonColors(),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(28.dp)
-                    ) {
-                        Text(text = "Открыть на телефоне", fontSize = 10.sp)
-                    }
-                    Spacer(modifier = Modifier.height(5.dp))
-                    Text(
-                        text = "Отмена",
-                        color = Color.Gray,
-                        fontSize = 10.sp,
-                        modifier = Modifier
-                            .clickable { onDismiss() }
-                            .padding(vertical = 2.dp, horizontal = 8.dp)
-                    )
-                }
-            }
-
-            "missing_config" -> {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "Вход не нужен",
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Вход не настроен. Шортсы работают и без входа - просто закрой это окно",
-                        color = Color.LightGray,
-                        fontSize = 9.sp,
-                        textAlign = TextAlign.Center,
-                        maxLines = 3
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Button(
-                        onClick = { authManager.openUrlOnPhone(AuthManager.CLOUD_CONSOLE_URL) },
-                        colors = ButtonDefaults.secondaryButtonColors(),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(28.dp)
-                    ) {
-                        Text(text = "Открыть на телефоне", fontSize = 9.sp)
-                    }
-                    Spacer(modifier = Modifier.height(5.dp))
-                    Text(
-                        text = "Закрыть",
-                        color = Color.Gray,
-                        fontSize = 10.sp,
-                        modifier = Modifier
-                            .clickable { onDismiss() }
-                            .padding(vertical = 2.dp, horizontal = 8.dp)
-                    )
-                }
-            }
-
-            else -> {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = errorMsg,
-                        color = Color.LightGray,
-                        fontSize = 10.sp,
-                        textAlign = TextAlign.Center,
-                        maxLines = 3
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Button(
-                        onClick = { beginAuthFlow() },
-                        colors = ButtonDefaults.secondaryButtonColors(),
-                        modifier = Modifier.height(30.dp)
-                    ) {
-                        Text(text = "Повторить", fontSize = 10.sp)
-                    }
-                    Spacer(modifier = Modifier.height(5.dp))
-                    Text(
-                        text = "Закрыть",
-                        color = Color.Gray,
-                        fontSize = 10.sp,
-                        modifier = Modifier
-                            .clickable { onDismiss() }
-                            .padding(vertical = 2.dp, horizontal = 8.dp)
-                    )
-                }
-            }
         }
     }
 }

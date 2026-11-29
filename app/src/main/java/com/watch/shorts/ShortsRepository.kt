@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.CookieJar
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -42,6 +43,8 @@ class ShortsRepository(
         private const val PREFS_NAME = "watch_shorts_history"
         private const val KEY_WATCHED_IDS = "watched_ids"
         private const val MAX_HISTORY_SIZE = 1500
+        private const val MAX_DURATION_SEC = 600
+        private const val WEB_CLIENT_VERSION = "2.20260115.01.00"
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
         private val FEED_QUERIES = listOf(
@@ -62,6 +65,11 @@ class ShortsRepository(
     private val watchedHistory: MutableSet<String> = Collections.synchronizedSet(LinkedHashSet())
     private val sessionFeedIds = ConcurrentHashMap.newKeySet<String>()
     private val streamCache = ConcurrentHashMap<String, ResolvedStream>()
+    private val blockedIds = ConcurrentHashMap.newKeySet<String>()
+    private val accountTokens = ConcurrentHashMap<String, String>()
+    private val accountClient by lazy {
+        OkHttpDownloader.instance.client.newBuilder().cookieJar(CookieJar.NO_COOKIES).build()
+    }
 
     private var currentQuery: String = FEED_QUERIES.random()
     private var nextPage: Page? = null
@@ -195,6 +203,7 @@ class ShortsRepository(
             continuationToken = null
             nextPage = null
             nextApiPageToken = null
+            accountTokens.clear()
             lastError = ""
             val candidates = FEED_QUERIES.filter { it != currentQuery }
             currentQuery = candidates.randomOrNull() ?: FEED_QUERIES.random()
@@ -221,6 +230,13 @@ class ShortsRepository(
     }
 
     private fun fetchSingleBatch(loadMore: Boolean, bearerToken: String?): List<ShortItem> {
+        if (GoogleAccount.isSignedIn()) {
+            val accountItems = runCatching { loadViaAccountFeed(loadMore) }
+                .onFailure { lastError = "Лента: ${it.javaClass.simpleName}" }
+                .getOrDefault(emptyList())
+            if (accountItems.isNotEmpty()) return accountItems
+        }
+
         if (!bearerToken.isNullOrBlank()) {
             if (!loadMore) {
                 val homeItems = runCatching { loadViaPersonalizedBrowse(bearerToken) }
@@ -255,6 +271,75 @@ class ShortsRepository(
         return runCatching { loadViaDirectExtractor(loadMore) }
             .onFailure { lastError = "Extractor: ${it.javaClass.simpleName}" }
             .getOrDefault(emptyList())
+    }
+
+    /** Лента из аккаунта YouTube: подписки + рекомендации главной (без прямых эфиров). */
+    private fun loadViaAccountFeed(loadMore: Boolean): List<ShortItem> {
+        val headers = GoogleAccount.authHeaders() ?: return emptyList()
+        val out = mutableListOf<ShortItem>()
+        for (feed in listOf("FEsubscriptions", "FEwhat_to_watch")) {
+            val token = accountTokens[feed]
+            if (loadMore && token.isNullOrEmpty()) continue
+
+            val payload = JSONObject().apply {
+                put("context", JSONObject().apply {
+                    put("client", JSONObject().apply {
+                        put("clientName", "WEB")
+                        put("clientVersion", WEB_CLIENT_VERSION)
+                        put("hl", "ru")
+                        put("gl", "US")
+                    })
+                })
+                if (loadMore) put("continuation", token) else put("browseId", feed)
+            }
+            val reqBuilder = Request.Builder()
+                .url("https://www.youtube.com/youtubei/v1/browse?prettyPrint=false")
+                .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
+                .addHeader("User-Agent", OkHttpDownloader.WEB_USER_AGENT)
+                .addHeader("Content-Type", "application/json")
+                .addHeader("X-YouTube-Client-Name", "1")
+                .addHeader("X-YouTube-Client-Version", WEB_CLIENT_VERSION)
+            headers.forEach { (k, v) -> reqBuilder.addHeader(k, v) }
+
+            accountClient.newCall(reqBuilder.build()).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    lastError = "Лента $feed ${resp.code}"
+                } else {
+                    val root = JSONObject(resp.body?.string() ?: "{}")
+                    extractVideosFromJson(root, out)
+                    accountTokens[feed] = findLastContinuation(root).orEmpty()
+                }
+            }
+        }
+        return out
+    }
+
+    private fun findLastContinuation(node: Any?, last: Array<String?> = arrayOfNulls(1)): String? {
+        when (node) {
+            is JSONObject -> {
+                node.optJSONObject("continuationCommand")?.optString("token")
+                    ?.takeIf { it.isNotEmpty() }?.let { last[0] = it }
+                val keys = node.keys()
+                while (keys.hasNext()) findLastContinuation(node.opt(keys.next()), last)
+            }
+            is JSONArray -> for (i in 0 until node.length()) findLastContinuation(node.opt(i), last)
+        }
+        return last[0]
+    }
+
+    private fun isLiveNode(node: JSONObject): Boolean {
+        if (node.has("upcomingEventData")) return true
+        val badges = node.optJSONArray("badges")?.toString().orEmpty()
+        val overlays = node.optJSONArray("thumbnailOverlays")?.toString().orEmpty()
+        return badges.contains("LIVE_NOW") || overlays.contains("\"style\":\"LIVE\"")
+    }
+
+    private fun parseDurationSec(node: JSONObject): Int {
+        val txt = node.optJSONObject("lengthText")?.optString("simpleText").orEmpty()
+        if (txt.isEmpty()) return 0
+        val parts = txt.split(":").mapNotNull { it.trim().toIntOrNull() }
+        if (parts.isEmpty()) return 0
+        return parts.fold(0) { acc, v -> acc * 60 + v }
     }
 
     private fun loadViaPersonalizedBrowse(bearerToken: String): List<ShortItem> {
@@ -412,9 +497,13 @@ class ShortsRepository(
                     if (!token.isNullOrEmpty()) continuationToken = token
                 }
                 val videoId = node.optString("videoId")
-                if (videoId.length == 11 && isNewVideo(videoId)) {
-                    val title = extractTitle(node) ?: "YouTube Short"
-                    out.add(ShortItem(videoId, title, "https://www.youtube.com/watch?v=$videoId"))
+                if (videoId.length == 11 && !blockedIds.contains(videoId)) {
+                    if (isLiveNode(node) || parseDurationSec(node) > MAX_DURATION_SEC) {
+                        blockedIds.add(videoId)
+                    } else if (isNewVideo(videoId)) {
+                        val title = extractTitle(node) ?: "YouTube Short"
+                        out.add(ShortItem(videoId, title, "https://www.youtube.com/watch?v=$videoId"))
+                    }
                 }
                 val keys = node.keys()
                 while (keys.hasNext()) {
