@@ -14,6 +14,7 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -45,16 +46,7 @@ public class PhoneAuthActivity extends Activity {
     private String initialUrl = "";
     private String initialCookies = "";
     private boolean sessionSent = false;
-
-    private final Runnable pollRunnable = new Runnable() {
-        @Override
-        public void run() {
-            if (!sessionSent && webView != null) {
-                inspectAuthState(webView.getUrl());
-                handler.postDelayed(this, 800);
-            }
-        }
-    };
+    private Button sendButton;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -70,7 +62,7 @@ public class PhoneAuthActivity extends Activity {
         statusBanner.setTextSize(14f);
         statusBanner.setGravity(Gravity.CENTER);
         statusBanner.setPadding(24, 20, 24, 20);
-        statusBanner.setText("Войдите в Дурак Онлайн — данные сразу уйдут на часы");
+        statusBanner.setText("1) Войдите в Дурак Онлайн ниже\n2) Нажмите «Я вошёл — отправить на часы»");
         root.addView(statusBanner, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -95,18 +87,20 @@ public class PhoneAuthActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
-                inspectAuthState(url);
-            }
-
-            @Override
-            public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
-                super.doUpdateVisitedHistory(view, url, isReload);
-                inspectAuthState(url);
+                CookieManager.getInstance().flush();
             }
         });
 
         root.addView(webView, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        sendButton = new Button(this);
+        sendButton.setText("Я вошёл — отправить на часы");
+        sendButton.setAllCaps(false);
+        sendButton.setTextSize(16f);
+        sendButton.setOnClickListener(v -> collectAndSend());
+        root.addView(sendButton, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         setContentView(root);
 
         loadAuthPage(AppConfig.getSiteUrl(this));
@@ -122,46 +116,32 @@ public class PhoneAuthActivity extends Activity {
 
     private void loadAuthPage(String url) {
         initialUrl = url;
-        String existing = CookieManager.getInstance().getCookie(url);
-        initialCookies = existing == null ? "" : existing;
         webView.loadUrl(url);
-        handler.removeCallbacks(pollRunnable);
-        handler.postDelayed(pollRunnable, 1000);
     }
 
-    private void inspectAuthState(final String currentUrl) {
-        if (sessionSent || currentUrl == null || webView == null) return;
+    /** Забирает cookies и localStorage и отправляет на часы. Закрывается только при успехе. */
+    private void collectAndSend() {
+        if (sessionSent || webView == null) return;
+        final String currentUrl = webView.getUrl() == null ? initialUrl : webView.getUrl();
+        CookieManager.getInstance().flush();
         final String cookies = CookieManager.getInstance().getCookie(currentUrl);
         final String safeCookies = cookies == null ? "" : cookies;
-
+        sendButton.setEnabled(false);
+        statusBanner.setBackgroundColor(0xFF0D47A1);
+        statusBanner.setText("Читаем данные входа…");
         webView.evaluateJavascript(
                 "(function(){try{return JSON.stringify(window.localStorage);}catch(e){return '{}';}})()",
                 rawLs -> {
-                    if (sessionSent) return;
                     String lsJson = unescapeJs(rawLs);
-                    String token = extractToken(lsJson);
-
-                    boolean onGameDomain = currentUrl.contains("durak.rstgames.com")
-                            || currentUrl.startsWith(initialUrl);
-                    boolean newAuthCookie = onGameDomain && hasAuthCookie(safeCookies)
-                            && !safeCookies.equals(initialCookies);
-                    boolean hasStorageAuth = onGameDomain && !token.isEmpty();
-                    boolean urlChangedToGame = isPostAuthUrl(initialUrl, currentUrl)
-                            && (!safeCookies.isEmpty() || lsJson.length() > 4);
-
-                    if (newAuthCookie || hasStorageAuth || urlChangedToGame) {
-                        sessionSent = true;
-                        handler.removeCallbacks(pollRunnable);
-                        sendSessionToWatchAndClose(safeCookies, lsJson, token, currentUrl);
-                    }
+                    sendSessionToWatchAndClose(safeCookies, lsJson, extractToken(lsJson), currentUrl);
                 });
     }
 
     private void sendSessionToWatchAndClose(String cookies, String lsJson, String token, String finalUrl) {
-        statusBanner.setBackgroundColor(0xFF1B5E20);
-        statusBanner.setText("Вход выполнен! Отправка сессии на часы...");
+        statusBanner.setText("Отправка сессии на часы…");
 
         new Thread(() -> {
+            String error = null;
             try {
                 JSONObject payload = new JSONObject();
                 payload.put("cookies", cookies);
@@ -174,23 +154,35 @@ public class PhoneAuthActivity extends Activity {
                 byte[] bytes = jsonStr.getBytes(StandardCharsets.UTF_8);
 
                 List<Node> nodes = Tasks.await(Wearable.getNodeClient(this).getConnectedNodes());
-                for (Node node : nodes) {
-                    Tasks.await(Wearable.getMessageClient(this)
-                            .sendMessage(node.getId(), AppConfig.PATH_AUTH_SESSION, bytes));
+                if (nodes.isEmpty()) {
+                    error = "Часы не найдены. Проверьте Bluetooth и что часы сопряжены с этим телефоном.";
+                } else {
+                    for (Node node : nodes) {
+                        Tasks.await(Wearable.getMessageClient(this)
+                                .sendMessage(node.getId(), AppConfig.PATH_AUTH_SESSION, bytes));
+                    }
+                    PutDataMapRequest dataMap = PutDataMapRequest.create(AppConfig.PATH_AUTH_SESSION);
+                    dataMap.getDataMap().putString("session_json", jsonStr);
+                    dataMap.getDataMap().putLong("ts", System.currentTimeMillis());
+                    PutDataRequest req = dataMap.asPutDataRequest().setUrgent();
+                    Tasks.await(Wearable.getDataClient(this).putDataItem(req));
                 }
-
-                PutDataMapRequest dataMap = PutDataMapRequest.create(AppConfig.PATH_AUTH_SESSION);
-                dataMap.getDataMap().putString("session_json", jsonStr);
-                dataMap.getDataMap().putLong("ts", System.currentTimeMillis());
-                PutDataRequest req = dataMap.asPutDataRequest().setUrgent();
-                Tasks.await(Wearable.getDataClient(this).putDataItem(req));
-            } catch (Exception ignored) {
+            } catch (Throwable t) {
+                error = "Не удалось отправить: " + t.getMessage();
             }
 
+            final String err = error;
             runOnUiThread(() -> {
-                Toast.makeText(PhoneAuthActivity.this,
-                        "Сессия передана на часы!", Toast.LENGTH_SHORT).show();
-                finish();
+                sendButton.setEnabled(true);
+                if (err == null) {
+                    sessionSent = true;
+                    Toast.makeText(PhoneAuthActivity.this,
+                            "Сессия передана на часы!", Toast.LENGTH_LONG).show();
+                    finish();
+                } else {
+                    statusBanner.setBackgroundColor(0xFFB71C1C);
+                    statusBanner.setText(err);
+                }
             });
         }).start();
     }
@@ -245,7 +237,6 @@ public class PhoneAuthActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        handler.removeCallbacks(pollRunnable);
         if (webView != null) {
             webView.destroy();
             webView = null;
