@@ -27,6 +27,14 @@ public class MainMenuActivity extends Activity {
                 finishAffinity();
             }
         }));
+        final String crash = CrashApp.takeLastCrash(this);
+        if (crash != null) {
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("Ошибка прошлого запуска")
+                    .setMessage(crash)
+                    .setPositiveButton("OK", null)
+                    .show();
+        }
     }
 
     // Блокировка системной кнопки "Назад" — выход только по кнопке "Выход"

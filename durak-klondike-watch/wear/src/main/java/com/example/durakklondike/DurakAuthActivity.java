@@ -61,8 +61,12 @@ public class DurakAuthActivity extends Activity implements
     @Override
     protected void onResume() {
         super.onResume();
-        Wearable.getMessageClient(this).addListener(this);
-        Wearable.getDataClient(this).addListener(this);
+        try {
+            Wearable.getMessageClient(this).addListener(this);
+            Wearable.getDataClient(this).addListener(this);
+        } catch (Throwable t) {
+            statusText = "Нет связи с телефоном";
+        }
         if (SessionStore.hasSession(this)) {
             launchGame();
         }
@@ -70,8 +74,10 @@ public class DurakAuthActivity extends Activity implements
 
     @Override
     protected void onPause() {
-        Wearable.getMessageClient(this).removeListener(this);
-        Wearable.getDataClient(this).removeListener(this);
+        try {
+            Wearable.getMessageClient(this).removeListener(this);
+            Wearable.getDataClient(this).removeListener(this);
+        } catch (Throwable ignored) { }
         super.onPause();
     }
 

@@ -47,9 +47,19 @@ public class DurakGameActivity extends Activity {
         root.setBackgroundColor(Color.BLACK);
 
         final String url = AppConfig.getSiteUrl(this);
-        SessionStore.applyCookiesToWebView(url, SessionStore.getCookies(this));
-
-        webView = new WebView(this);
+        try {
+            SessionStore.applyCookiesToWebView(url, SessionStore.getCookies(this));
+            webView = new WebView(this);
+        } catch (Throwable t) {
+            android.widget.TextView tv = new android.widget.TextView(this);
+            tv.setText("На часах нет WebView:\n" + t);
+            tv.setTextColor(Color.WHITE);
+            tv.setGravity(Gravity.CENTER);
+            tv.setPadding(40, 40, 40, 40);
+            tv.setOnClickListener(v -> finish());
+            setContentView(tv);
+            return;
+        }
         WebSettings ws = webView.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
@@ -159,7 +169,8 @@ public class DurakGameActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (webView != null) webView.onResume();
+        if (webView == null) return;
+        webView.onResume();
         if (wifiLock != null && !wifiLock.isHeld()) wifiLock.acquire();
         if (wakeLock != null && !wakeLock.isHeld()) wakeLock.acquire(60 * 60 * 1000L);
     }
