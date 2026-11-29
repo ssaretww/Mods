@@ -26,9 +26,9 @@ Daemon will be stopped at the end of the build
 > Task :app:processReleaseMainManifest
 > Task :app:processReleaseManifest
 > Task :app:javaPreCompileRelease
+> Task :app:processReleaseManifestForPackage
 > Task :app:extractProguardFiles
 > Task :app:mergeReleaseJniLibFolders
-> Task :app:processReleaseManifestForPackage
 > Task :app:processReleaseResources
 > Task :app:mergeReleaseNativeLibs NO-SOURCE
 > Task :app:stripReleaseDebugSymbols NO-SOURCE
@@ -40,7 +40,7 @@ Daemon will be stopped at the end of the build
 > Task :app:desugarReleaseFileDependencies
 > Task :app:mergeReleaseStartupProfile
 > Task :app:compileReleaseKotlin
-w: file:///home/runner/work/Mods/Mods/app/src/main/java/com/watch/shorts/ShortsRepository.kt:583:21 'isVideoOnly: Boolean' is deprecated. Deprecated in Java
+w: file:///home/runner/work/Mods/Mods/app/src/main/java/com/watch/shorts/ShortsRepository.kt:672:21 'isVideoOnly: Boolean' is deprecated. Deprecated in Java
 
 > Task :app:mergeExtDexRelease
 > Task :app:compileReleaseJavaWithJavac NO-SOURCE
@@ -107,7 +107,7 @@ Info: Proguard configuration rule does not match anything: `-keepclassmembers cl
 > Task :app:lintVitalReportRelease
 > Task :app:lintVitalRelease
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1795966672164.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1795967328539.json
 
-BUILD SUCCESSFUL in 2m 25s
+BUILD SUCCESSFUL in 2m 27s
 48 actionable tasks: 48 executed
