@@ -1,0 +1,4 @@
+-dontwarn org.schabi.newpipe.**
+-keep class org.schabi.newpipe.** { *; }
+-dontwarn org.mozilla.javascript.**
+-keep class org.mozilla.javascript.** { *; }
