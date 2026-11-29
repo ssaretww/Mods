@@ -17,13 +17,12 @@ public class DurakSitesActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        setContentView(new PillMenuView(this, "ОНЛАЙН: ВЫБОР САЙТА",
+        setContentView(new PillMenuView(this, "ОНЛАЙН ЧЕРЕЗ ТЕЛЕФОН",
                 new String[]{"durak-play.ru", "durakgames.ru", "Назад"},
                 new int[][]{{0xFF2F8CFF, 0xFF1550B8}, {0xFF34C46A, 0xFF17803F}, {0xFF5B6770, 0xFF37474F}},
                 idx -> {
                     if (idx < URLS.length) {
-                        AppConfig.setCustomSiteUrl(this, URLS[idx]);
-                        startActivity(new Intent(this, DurakGameActivity.class));
+                        startActivity(new Intent(this, StreamActivity.class).putExtra("url", URLS[idx]));
                     } else finish();
                 }));
     }

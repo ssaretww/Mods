@@ -13,7 +13,7 @@ public class DurakModeActivity extends Activity {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setContentView(new PillMenuView(this, "ДУРАК",
-                new String[]{"Против бота", "Онлайн (люди)", "Назад"},
+                new String[]{"Против бота", "Онлайн (телефон)", "Назад"},
                 new int[][]{{0xFF34C46A, 0xFF17803F}, {0xFF2F8CFF, 0xFF1550B8}, {0xFF5B6770, 0xFF37474F}},
                 idx -> {
                     if (idx == 0) startActivity(new Intent(this, DurakBotActivity.class));
