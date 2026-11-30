@@ -1,0 +1,47 @@
+name: Probe TDLib AAR
+on:
+  push:
+    branches: [ telegram-watch ]
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - name: Download AAR
+        run: |
+          set -e
+          B=https://repo1.maven.org/maven2/io/github/tdlib-android/core
+          curl -fsSL $B/maven-metadata.xml | tr -d ' \n' | grep -o '<versions>.*</versions>'; echo
+          V=0.1.3
+          curl -fsSL $B/$V/core-$V.pom | head -60
+          curl -fsSL -o /tmp/core.aar $B/$V/core-$V.aar
+          ls -la /tmp/core.aar
+          mkdir /tmp/aar && cd /tmp/aar && unzip -q /tmp/core.aar && ls -R . | head -40
+          unzip -q classes.jar -d cls && find cls -name '*.class' | grep -v 'TdApi\$' | head -20
+          find cls -name 'TdApi$*.class' | wc -l
+          javap -cp cls 'org.drinkless.tdlib.Client' | head -40
+          javap -cp cls 'org.drinkless.tdlib.TdApi$SetTdlibParameters' | head -30
+          javap -cp cls 'org.drinkless.tdlib.TdApi$SendMessage' | head -30
+          javap -cp cls 'org.drinkless.tdlib.TdApi$GetChatHistory' | head -20
+          javap -cp cls 'org.drinkless.tdlib.TdApi$LoadChats' | head -20
+          javap -cp cls 'org.drinkless.tdlib.TdApi$DownloadFile' | head -20
+          javap -cp cls 'org.drinkless.tdlib.TdApi$ViewMessages' | head -20
+          javap -cp cls 'org.drinkless.tdlib.TdApi$Chat' | head -50
+          javap -cp cls 'org.drinkless.tdlib.TdApi$Message' | head -40
+          javap -cp cls 'org.drinkless.tdlib.TdApi$InputMessageText' | head -20
+          javap -cp cls 'org.drinkless.tdlib.TdApi$AuthorizationStateWaitOtherDeviceConfirmation' | head
+          javap -cp cls 'org.drinkless.tdlib.TdApi$RequestQrCodeAuthentication' | head
+          javap -cp cls 'org.drinkless.tdlib.TdApi$MessageDocument' | head
+          javap -cp cls 'org.drinkless.tdlib.TdApi$MessagePhoto' | head
+          javap -cp cls 'org.drinkless.tdlib.TdApi$ChatListMain' | head -5
+          javap -cp cls 'org.drinkless.tdlib.TdApi$UpdateNewChat' | head -8
+          javap -cp cls 'org.drinkless.tdlib.TdApi$UpdateChatLastMessage' | head -8
+          javap -cp cls 'org.drinkless.tdlib.TdApi$SetAuthenticationPhoneNumber' | head
+          javap -cp cls 'org.drinkless.tdlib.TdApi$CheckAuthenticationCode' | head
+          javap -cp cls 'org.drinkless.tdlib.TdApi$CheckAuthenticationPassword' | head
+          javap -cp cls 'org.drinkless.tdlib.TdApi$Photo' | head
+          javap -cp cls 'org.drinkless.tdlib.TdApi$Document' | head
+          javap -cp cls 'org.drinkless.tdlib.TdApi$File' | head
+          javap -cp cls 'org.drinkless.tdlib.TdApi$LocalFile' | head -20
